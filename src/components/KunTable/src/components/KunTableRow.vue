@@ -33,7 +33,7 @@
       :key="header.value"
       :class="[
         mergedTdClass,
-        header.headerAlign === 'right' ? 'text-right' : header.headerAlign === 'left' ? 'text-left' : 'text-center',
+        cellAlignClass(header),
       ]"
     >
       <template v-if="customSlots?.[`item.${header.value}`]">
@@ -78,7 +78,7 @@
  */
 import { computed } from 'vue';
 import KunCheckbox from "@/components/KunCheckbox/src/components/KunCheckbox.vue";
-import { getValue, formatValue } from '@/utils/tableFormatters.js';
+import { getValue, formatValue, type KunTableHeader } from '@/utils/tableFormatters.js';
 import { kunTableRowProps } from '../composables/kunTableRowProps.js';
 import KunBtn from '@/components/KunBtn/src/components/KunBtn.vue';
 import KunIcon from '@/components/KunIcon/src/components/KunIcon.vue';
@@ -113,6 +113,13 @@ const actionsAlignClass = computed(() => {
   }
   return alignMap[props.actionsAlign as string] || 'text-center'
 });
+
+// Alineación del contenido de la celda: `align` manda; `headerAlign` queda como
+// fallback para headers que solo definen la alineación del encabezado.
+function cellAlignClass(header: KunTableHeader): string {
+  const align = header.align ?? header.headerAlign;
+  return align === 'right' ? 'text-right' : align === 'left' ? 'text-left' : 'text-center';
+}
 // El `<tr>` no pinta background por defecto: hereda el `bg-default` del
 // contenedor. Un background estático en la fila pelea en la cascada con
 // `selectedClass`/`stripedClass`/`hover:bg-elevated/50` (utilidades del mismo

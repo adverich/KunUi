@@ -225,7 +225,8 @@ const headers = [
     value: 'nombre',              // Clave del dato (soporta paths: 'usuario.nombre')
     label: 'Nombre',              // Texto visible
     sortable: true,               // Permite ordenar
-    headerAlign: 'left',          // 'left' | 'center' | 'right'
+    align: 'left',                // Contenido de celda: 'left' | 'center' | 'right' (fallback: headerAlign)
+    headerAlign: 'left',          // Encabezado: 'left' | 'center' | 'right'
     columnType: 'function',       // Opcional: columna calculada
     columnFunction: 'formatDate', // Nombre en `functionMap`
     relationPath: 'user.id'       // Path alternativo para datos anidados
