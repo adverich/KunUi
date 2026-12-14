@@ -505,7 +505,7 @@ const slotProps = computed(() => ({
 const baseWrapperClass = 'overflow-hidden h-full w-full flex flex-col ring ring-default bg-default rounded-lg';
 const mergedWrapperClass = [baseWrapperClass, wrapperClass.value];
 
-const baseTableClass = 'table-auto w-full h-fit text-sm text-left';
+const baseTableClass = 'table-auto w-full h-fit text-sm';
 const mergedTableClass = [baseTableClass, tableClass.value];
 
 onMounted(() => showIconSearch());

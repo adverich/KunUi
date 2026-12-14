@@ -45,8 +45,11 @@
 
         <template v-else>
           <slot :name="`header.${header.key}`" :header="header">
+            <span v-if="header.sortable && header.headerAlign === 'right'" class="inline-flex items-center gap-1 mr-1 print:hidden">
+              <KunIcon :icon="getSortIcon(header)" class="w-4 h-4 text-muted" />
+            </span>
             <span>{{ header.label ?? header.text }}</span>
-            <span v-if="header.sortable" class="inline-flex items-center gap-1 ml-1 print:hidden">
+            <span v-if="header.sortable && header.headerAlign !== 'right'" class="inline-flex items-center gap-1 ml-1 print:hidden">
               <KunIcon :icon="getSortIcon(header)" class="w-4 h-4 text-muted" />
             </span>
           </slot>
@@ -128,7 +131,7 @@ const mergedTheadClass = [baseTheadClass, props.theadClass];
 const baseTrClass = '';
 const mergedTrClass = [baseTrClass, props.trClass];
 
-const baseThClass = 'px-3 py-2 text-xs font-medium text-muted uppercase tracking-wider';
+const baseThClass = 'px-2 py-2 text-xs font-medium text-muted uppercase tracking-wider';
 const mergedThClass = [baseThClass, props.thClass];
 
 // --- Control de Checkbox Indeterminado ---

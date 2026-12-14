@@ -36,17 +36,10 @@
         :key="header.value"
         class="flex justify-between text-sm"
       >
-        <div class="font-semibold text-muted">
+        <div class="font-semibold text-muted text-left">
           {{ header.label ?? header.text }}
         </div>
-        <div
-          class="text-right text-default"
-          :class="{
-            'text-right': header.align === 'right',
-            'text-center': header.align === 'center',
-            'text-left': header.align === 'left' || !header.align,
-          }"
-        >
+        <div class="text-right text-default">
           <template v-if="customSlots?.[`item.${header.value}`]">
             <component
               :is="customSlots[`item.${header.value}`]"

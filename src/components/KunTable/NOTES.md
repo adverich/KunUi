@@ -7,8 +7,8 @@ const headers = [
     value: 'nombre',              // Clave del dato (soporta paths: 'usuario.nombre')
     label: 'Nombre',              // Texto visible
     sortable: true,               // Permite ordenar
-    align: 'left',                // Contenido de celda: 'left' | 'center' | 'right' (fallback: headerAlign)
-    headerAlign: 'left',          // Encabezado: 'left' | 'center' | 'right'
+    align: 'left',                // Desktop: 'left' | 'center' | 'right' (fallback: headerAlign ?? 'center'). Mobile siempre 'right'
+    headerAlign: 'left',          // Desktop: 'left' | 'center' | 'right' (fallback: 'center'). Mobile siempre 'left'
     columnType: 'function',       // Opcional: columna calculada
     columnFunction: 'formatDate', // Nombre en `functionMap`
     relationPath: 'user.id'       // Path alternativo para datos anidados

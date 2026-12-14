@@ -55,7 +55,7 @@ const props = defineProps(kunTableRowsProps)
 
 const emits = defineEmits(['toggle-expand', 'toggle-select', 'row-click']);
 
-const baseTbodyClass = 'table-auto h-full w-full text-sm text-left';
+const baseTbodyClass = 'table-auto h-full w-full text-sm';
 const mergedTbodyClass = [baseTbodyClass, props.tbodyClass];
 
 // Calcula dinámicamente el colspan para la fila expandida

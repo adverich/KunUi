@@ -90,7 +90,7 @@ const emits = defineEmits(['toggle-expand', 'toggle-select', 'row-click']);
 
 // --- Gestión de Estilos de Celda y Fila ---
 
-const baseTdClass = 'px-1 py-2 whitespace-normal word-break text-sm text-default';
+const baseTdClass = 'px-2 py-2 whitespace-normal word-break text-sm text-default';
 const mergedTdClass = computed(() => props.tdClass || baseTdClass);
 
 // Resuelve clases condicionales dinámicas (ej: filas rojas si stock < 0)
