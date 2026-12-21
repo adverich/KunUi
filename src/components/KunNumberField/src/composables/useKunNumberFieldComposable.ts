@@ -643,6 +643,13 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
             if (mode !== 'bank') {
                 if (isActive.value) {
                     const num = Number(newVal ?? 0);
+                    // El emit con debounce trae el valor de lo que se esta tipeando:
+                    // si el texto ya representa ese numero ("0,", "2,", "2,50") no se
+                    // reescribe, o se perderia el separador/cero y el siguiente digito
+                    // quedaria como entero ("0," + pausa + "1" terminaba en 1).
+                    if (inputValue.value !== '' && parseFormattedToNumber(inputValue.value) === num) {
+                        return;
+                    }
                     if (num === 0) {
                         inputValue.value = '';
                     } else {

@@ -19,6 +19,15 @@ spinners). No la cambies ni la bindees a `number`.
 - `natural` (default): entrada libre con formato al confirmar.
 - `bank`: estricto tipo homebanking, cursor controlado.
 
+## Natural con foco: el texto en curso no se pisa
+
+En `natural`, el `update:modelValue` sale con `debounce` (300ms). Cuando ese
+valor vuelve por `modelValue` con el campo enfocado, el watcher **no
+reescribe** el texto si ya representa el mismo número (`"0,"`, `"2,"`,
+`"2,50"`). Antes lo reformateaba (o lo vaciaba si era `0`) y se perdía el
+separador decimal recién tipeado: `"0."` + pausa + `"1"` terminaba en `1`.
+Un cambio externo del modelo (otro número) sigue reemplazando el texto.
+
 ## Paridad con KunTextField
 
 Mismo sistema de 4 iconos (`prepend`/`append` externos + `prepend-inner` /

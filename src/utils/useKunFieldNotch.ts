@@ -18,7 +18,6 @@
 
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import type { Ref, ComputedRef, WatchSource } from 'vue';
-import { installKunNotchDebug } from './kunNotchDebug.js';
 
 export interface KunFieldNotchOptions {
   /** El label está flotando (foco / valor / placeholder / dirty). */
@@ -174,7 +173,6 @@ export function useKunFieldNotch(opts: KunFieldNotchOptions, extraSources: Watch
   onMounted(() => {
     updateNotch();
     observeNotch();
-    installKunNotchDebug(); // TODO-DEBUG-REMOVE
     if (typeof document !== 'undefined' && typeof document.fonts !== 'undefined' && document.fonts.ready) {
       document.fonts.ready.then(() => updateNotch()).catch(() => undefined);
     }

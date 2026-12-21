@@ -1,6 +1,6 @@
 {
   "name": "adverich-kun-ui",
-  "version": "0.1.700",
+  "version": "0.1.701",
   "type": "module",
   "description": "Una librería de componentes Vue.js con Tailwind CSS",
   "main": "dist/index.js",
@@ -69,6 +69,7 @@
       "require": "./dist/index.js"
     },
     "./dist/adverich-kun-ui.css": "./dist/adverich-kun-ui.css",
+    "./components.css": "./dist/components.css",
     "./theme.css": "./dist/theme.css",
     "./components/*": "./dist/components/*",
     "./components": "./dist/components/index.js",

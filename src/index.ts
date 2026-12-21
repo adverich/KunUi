@@ -53,32 +53,31 @@ export interface KunUIInstallOptions {
     theme?: KunThemeOptions;
 }
 
-// Registro global
-export function install(app: App, options: KunUIInstallOptions = {}): void {
-  const { skipIfRegistered = true, config = {}, theme = {} } = options;
+// Núcleo sin registro global de componentes (para apps con resolver por componente)
+export function installKunCore(app: App, options: Omit<KunUIInstallOptions, 'skipIfRegistered'> = {}): void {
+  const { config = {}, theme = {} } = options;
 
-  // Aplicar configuración global si se proporciona
   if (Object.keys(config).length > 0) {
     kunConfig.configure(config);
   }
-
-  // Proveer config a toda la app para injection
   app.provide(KUN_CONFIG_KEY, kunConfig.current);
 
-  // Theme: reponer lo persistido y aplicar opciones (light-only si no hay nada).
   kunTheme.restore();
   if (Object.keys(theme).length > 0) {
     kunTheme.configure(theme);
   }
   app.provide(KUN_THEME_KEY, kunTheme.current);
 
-  // Toasts: sistema global compartido (patrón Nuxt) — `useToast()` en toda la app.
   app.provide(KUN_TOAST_KEY, getKunToast());
 
-  // Íconos: precarga el runtime de `@iconify/vue` (chunk aparte) y registra el
-  // subconjunto `lucide` propio para que los íconos internos rendericen sin
-  // parpadeo ni red.
   preloadKunIcons();
+}
+
+// Registro global
+export function install(app: App, options: KunUIInstallOptions = {}): void {
+  const { skipIfRegistered = true, config = {}, theme = {} } = options;
+
+  installKunCore(app, { config, theme });
 
   const allComponents = import.meta.glob('./components/**/src/components/*.vue', { eager: true });
 
