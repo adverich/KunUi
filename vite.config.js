@@ -115,6 +115,7 @@ export default defineConfig({
       outDir: 'dist',
       tsconfigPath: './tsconfig.json',
       include: ['src'],
+      exclude: ['src/test'],
       copyDtsFiles: true,
     }),
     copyDocsPlugin(),

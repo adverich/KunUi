@@ -25,7 +25,8 @@
     "generate:icons": "node scripts/generate-icons.ts",
     "generate:docs": "node scripts/generate-docs.ts",
     "preview": "vite preview",
-    "generate:color-compat": "node --experimental-strip-types scripts/generate-color-compat.ts"
+    "generate:color-compat": "node --experimental-strip-types scripts/generate-color-compat.ts",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@iconify-json/lucide": "^1.2.147",
@@ -33,13 +34,16 @@
     "@tailwindcss/vite": "^4.3.3",
     "@types/node": "^26.6.5",
     "@vitejs/plugin-vue": "^6.0.10",
+    "@vue/test-utils": "2.6.0",
     "@vue/tsconfig": "^0.9.1",
     "autoprefixer": "^10.6.2",
+    "happy-dom": "21.0.4",
     "prettier": "^3.9.10",
     "typescript": "^5.9.3",
     "vite": "^8.3.5",
     "vite-plugin-dts": "^5.1.2",
     "vite-plugin-vue-devtools": "^8.2.1",
+    "vitest": "5.1.2",
     "vue-router": "^5.4.0",
     "vue-tsc": "^3.3.13"
   },
