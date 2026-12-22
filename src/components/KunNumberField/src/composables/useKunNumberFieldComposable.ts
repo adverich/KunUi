@@ -1,10 +1,12 @@
 // useKunNumberFieldComposable.ts
-import { ref, watch, computed, nextTick, type Ref } from 'vue';
+import { ref, watch, computed, nextTick, onMounted, type Ref } from 'vue';
 import * as nf from './numberFormatUtils.js';
+import { isAutofillAnimation, readNativeValue } from '../../../../utils/kunAutofill.js';
 
 export interface KunNumberFieldPropsLike {
     modelValue?: unknown;
     precision?: unknown;
+    displayPrecision?: unknown;
     min?: unknown;
     max?: unknown;
     step?: unknown;
@@ -15,6 +17,10 @@ export interface KunNumberFieldPropsLike {
     debounce?: unknown;
     rules?: unknown;
     validateOnBlur?: unknown;
+    hideZero?: unknown;
+    placeholder?: unknown;
+    label?: unknown;
+    dirty?: unknown;
 }
 
 export type KunNumberFieldEmits = (event: 'update:modelValue' | 'input' | 'focus' | 'blur', value?: unknown) => void;
@@ -34,6 +40,10 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
     // Solo usado en modo bank
     let rawNumberString = '';
 
+    // Texto mostrado al terminar el focus (modo natural). Si al blur no cambió,
+    // el usuario no editó y el modelo conserva su valor real.
+    let focusText = '';
+
     // Mensaje de validación interna (reglas). '' = válido / sin reglas.
     const internalError: Ref<string> = ref('');
 
@@ -47,6 +57,30 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
 
     function escapeRegExp(s: string): string {
         return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
+    // hideZero con fallback automático: el cero se muestra vacío (placeholder/
+    // label) solo cuando hay algo que ocupe el campo en reposo. Sin placeholder
+    // y sin label en reposo (o con `dirty`, que flota el label al borde), la
+    // caja quedaría fantasma y se muestra el 0 formateado. El v-model no cambia.
+    function isEmptyModel(v: unknown): boolean {
+        return v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
+    }
+
+    function isZeroModel(v: unknown): boolean {
+        if (isEmptyModel(v)) return false;
+        const n = Number(v);
+        return !isNaN(n) && n === 0;
+    }
+
+    function isBlankDisplay(v: unknown): boolean {
+        return isEmptyModel(v) || isZeroModel(v);
+    }
+
+    function shouldHideZero(): boolean {
+        if (!props.hideZero) return false;
+        if (String(props.placeholder ?? '') !== '') return true;
+        return String(props.label ?? '') !== '' && !props.dirty;
     }
 
     // Validación interna por reglas: la primera que falle fija el mensaje.
@@ -69,6 +103,16 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         }
         internalError.value = '';
         return true;
+    }
+
+    // Decimales del texto en reposo: `displayPrecision` o, si no se define, `precision`.
+    function restPrecision(): number {
+        const dp = props.displayPrecision;
+        return dp === null || dp === undefined || dp === '' ? Number(props.precision) : Number(dp);
+    }
+
+    function hasDisplayPrecision(): boolean {
+        return restPrecision() !== Number(props.precision);
     }
 
     const minLen = computed(() => {
@@ -168,7 +212,9 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
 
             // 🔹 NUEVO: actualizar modelValue en tiempo real
             const parsed = parseFormattedToNumber(newVal);
-            if (!isNaN(parsed)) {
+            if (isNaN(parsed)) {
+                emitModelValue.cancel();
+            } else {
                 emitModelValue(parsed);
             }
 
@@ -207,7 +253,9 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         emits('input', val);
         // Parsear provisionalmente a número para v-model con debounce
         const parsed = parseFormattedToNumber(val);
-        if (!isNaN(parsed)) {
+        if (isNaN(parsed)) {
+            emitModelValue.cancel();
+        } else {
             emitModelValue(parsed);
         }
         if (!props.validateOnBlur) {
@@ -215,17 +263,39 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         }
     }
 
-    function useDebounce<T extends (...args: never[]) => void>(fn: T, delay = 250): (...args: Parameters<T>) => void {
+    function useDebounce<T extends (...args: never[]) => void>(fn: T, delay = 250): ((...args: Parameters<T>) => void) & { cancel: () => void } {
         let timeout: ReturnType<typeof setTimeout> | undefined;
-        return (...args: Parameters<T>) => {
+        const debounced = (...args: Parameters<T>) => {
             clearTimeout(timeout);
             timeout = setTimeout(() => fn(...args), delay);
         };
+        // Descarta una emisión pendiente: sin esto, un valor viejo (ej. el último
+        // dígito antes de vaciar el input) pisa el estado actual al vencer el timer.
+        debounced.cancel = () => {
+            clearTimeout(timeout);
+            timeout = undefined;
+        };
+        return debounced;
     }
 
     function syncInputDom() {
         if (!numberInput.value) return;
         numberInput.value.value = inputValue.value;
+    }
+
+    // Vacía el <input> nativo y el display en el MISMO tick del focus. Si la
+    // limpieza vive solo en el estado reactivo, la escritura al DOM queda
+    // diferida al próximo render de Vue y una tecla inmediata del usuario
+    // (cajero tipeando justo después de agregar el ítem) aterriza sobre el
+    // "0,00" residual con el caret al inicio → un "3" produce "30,00".
+    function clearDisplayNative(): void {
+        inputValue.value = '';
+        const el = numberInput.value;
+        if (!el) return;
+        el.value = '';
+        try {
+            el.setSelectionRange(0, 0);
+        } catch { /* noop */ }
     }
 
     function handleFocusNatural(event: FocusEvent): void {
@@ -238,24 +308,25 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         // edita sobre él (cubre uso sin v-model, donde props.modelValue nunca
         // se actualiza y Number(null) daría 0 → borrado fantasma).
         // Solo si está vacío se recurre al modelValue externo.
+        // Con `displayPrecision` el texto en reposo está redondeado: se edita
+        // el valor real del modelo.
         const shown = (inputValue.value ?? '').toString().trim();
-        const num = shown ? parseFormattedToNumber(shown) : Number(props.modelValue);
+        const modelNum = Number(props.modelValue);
+        const num = hasDisplayPrecision() && !isEmptyModel(props.modelValue) && !isNaN(modelNum)
+            ? modelNum
+            : (shown ? parseFormattedToNumber(shown) : Number(props.modelValue));
 
         if (isNaN(num)) {
-            inputValue.value = '';
+            focusText = '';
+            clearDisplayNative();
             emits('focus');
             return;
         }
 
-        // Si es cero exacto → limpiar el input
+        // Si es cero exacto → limpiar el input (display + DOM nativo, mismo tick)
         if (num === 0) {
-            inputValue.value = '';
-            const focusEl = numberInput.value;
-            nextTick(() => {
-                try {
-                    focusEl?.setSelectionRange(0, 0);
-                } catch { }
-            });
+            focusText = '';
+            clearDisplayNative();
             emits('focus');
             return;
         }
@@ -275,6 +346,7 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
             (num < 0 ? '-' : '') +
             intRaw +
             (decRaw.length ? separators().decimal + decRaw : '');
+        focusText = inputValue.value;
 
         nextTick(() => {
             try {
@@ -287,7 +359,20 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
     }
 
     function handleBlurNatural(_e?: unknown): void {
+        emitModelValue.cancel();
         isActive.value = false;
+
+        // Sin edición: el modelo conserva su valor real y sólo se restaura el texto en reposo.
+        if (focusText !== '' && inputValue.value === focusText) {
+            focusText = '';
+            const current = Number(props.modelValue ?? 0);
+            inputValue.value = formatNumberForDisplay(isNaN(current) ? 0 : current, restPrecision(), false);
+            runRules(current);
+            emits('blur');
+            return;
+        }
+        focusText = '';
+
         let val = (inputValue.value ?? '').toString().trim();
         if (!val) val = '0';
 
@@ -296,8 +381,14 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
 
         num = nf.clamp(num, props.min, props.max);
 
-        // Formatear determinísticamente con todos los decimales según precision
-        inputValue.value = formatNumberForDisplay(num, Number(props.precision), false);
+        // Con hideZero el display queda vacío (placeholder/label) pero el modelo
+        // sigue siendo 0 para no romper cálculos en tiempo real.
+        if (shouldHideZero() && num === 0) {
+            inputValue.value = '';
+        } else {
+            // Formatear determinísticamente con los decimales de reposo
+            inputValue.value = formatNumberForDisplay(num, restPrecision(), false);
+        }
         runRules(num);
         emits('update:modelValue', num);
         emits('blur');
@@ -386,7 +477,10 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         const clamped = nf.clamp(finalValue, props.min, props.max);
         rawNumberString = nf.toRawNumberString(clamped, Number(props.precision));
         rawNumberString = ensureMinLength(rawNumberString);
-        inputValue.value = formatNumberForDisplay(clamped, Number(props.precision), false);
+        // Con hideZero el display queda vacío pero el modelo sigue siendo 0.
+        inputValue.value = (shouldHideZero() && clamped === 0)
+            ? ''
+            : formatNumberForDisplay(clamped, Number(props.precision), false);
         runRules(clamped);
         emits('update:modelValue', clamped);
         emits('blur');
@@ -496,6 +590,7 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
             emits('update:modelValue', current);
             emits('input', current);
         } else {
+            emitModelValue.cancel();
             current = Number(props.modelValue ?? 0) || 0;
             current = nf.clamp(current + Number(props.step), props.min, props.max);
             inputValue.value = formatNumberForDisplay(current, Number(props.precision), false);
@@ -514,6 +609,7 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
             emits('update:modelValue', current);
             emits('input', current);
         } else {
+            emitModelValue.cancel();
             current = Number(props.modelValue ?? 0) || 0;
             current = nf.clamp(current - Number(props.step), props.min, props.max);
             inputValue.value = formatNumberForDisplay(current, Number(props.precision), false);
@@ -529,6 +625,7 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
             updateValue();
             nextTick(() => numberInput.value?.focus?.());
         } else {
+            emitModelValue.cancel();
             inputValue.value = '';
             emits('update:modelValue', null);
             nextTick(() => numberInput.value?.focus?.());
@@ -539,11 +636,20 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
     // WATCH: sincroniza modelValue → inputValue
     // ----------------------------
     watch(
-        [() => props.modelValue, () => props.precision, () => props.formatMode],
+        [() => props.modelValue, () => props.precision, () => props.formatMode,
+            () => props.hideZero, () => props.placeholder, () => props.label, () => props.dirty,
+            () => props.displayPrecision],
         ([newVal, newPrecision, mode]: unknown[]) => {
             if (mode !== 'bank') {
                 if (isActive.value) {
                     const num = Number(newVal ?? 0);
+                    // El emit con debounce trae el valor de lo que se esta tipeando:
+                    // si el texto ya representa ese numero ("0,", "2,", "2,50") no se
+                    // reescribe, o se perderia el separador/cero y el siguiente digito
+                    // quedaria como entero ("0," + pausa + "1" terminaba en 1).
+                    if (inputValue.value !== '' && parseFormattedToNumber(inputValue.value) === num) {
+                        return;
+                    }
                     if (num === 0) {
                         inputValue.value = '';
                     } else {
@@ -551,15 +657,24 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
                         inputValue.value = formatNumberForDisplay(num, Number(newPrecision), true, false);
                     }
                 } else {
-                    // 👇 con miles y ceros completos
-                    inputValue.value = formatNumberForDisplay(Number(newVal ?? 0), Number(newPrecision), false, true);
+                    // En reposo: con hideZero (y fallback permitido) el cero o el
+                    // vacío se muestra sin texto para dejar ver placeholder/label.
+                    // Sin nada que mostrar, cae al 0 formateado (fallback).
+                    if (shouldHideZero() && isBlankDisplay(newVal)) {
+                        inputValue.value = '';
+                    } else {
+                        // 👇 con miles y ceros completos, a los decimales de reposo
+                        inputValue.value = formatNumberForDisplay(Number(newVal ?? 0), restPrecision(), false, true);
+                    }
                 }
                 return;
             }
 
             if (newVal == null || isNaN(Number(newVal))) {
-                inputValue.value = formatNumberForDisplay(0, Number(newPrecision), false);
                 rawNumberString = '0'.repeat(Number(newPrecision) + 1);
+                inputValue.value = (shouldHideZero() && isEmptyModel(newVal))
+                    ? ''
+                    : formatNumberForDisplay(0, Number(newPrecision), false);
             } else {
                 const num = Number(newVal);
                 const clamped = nf.clamp(num, props.min, props.max);
@@ -567,11 +682,59 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
                 if (rawNumberString.length < Number(newPrecision) + 1)
                     rawNumberString = rawNumberString.padStart(Number(newPrecision) + 1, '0');
 
-                inputValue.value = formatNumberForDisplay(clamped, Number(newPrecision), false);
+                inputValue.value = (shouldHideZero() && clamped === 0)
+                    ? ''
+                    : formatNumberForDisplay(clamped, Number(newPrecision), false);
             }
         },
         { immediate: true }
     );
+
+    // ----------------------------
+    // Sincronización DOM -> estado (autofill del navegador)
+    // ----------------------------
+    // El navegador puede rellenar el input sin eventos de Vue (autofill,
+    // password managers): sin esto el label flotante no sube sobre el texto
+    // visible. Retorna true si hubo cambios.
+    function syncFromDom(): boolean {
+        const native = readNativeValue(numberInput.value);
+        if (native === null || native === inputValue.value) return false;
+        if (props.formatMode === 'bank') {
+            const digits = native.replace(/\D/g, '');
+            if (!digits) return false;
+            rawNumberString = digits;
+            const minLenLocal = Number(props.precision) + 1;
+            while (rawNumberString.length < minLenLocal) rawNumberString = '0' + rawNumberString;
+            updateValue();
+            return true;
+        }
+        inputValue.value = native;
+        emits('input', native);
+        const parsed = parseFormattedToNumber(native);
+        if (isNaN(parsed)) emitModelValue.cancel();
+        else emitModelValue(parsed);
+        return true;
+    }
+
+    // Chrome dispara `change` (pero no `input`) al autocompletar.
+    function handleChange(): void {
+        syncFromDom();
+    }
+
+    // `animationstart` de `kun-autofill-*` (ver `style.css`).
+    function handleAnimationStart(e: Event): void {
+        if (!isAutofillAnimation(e)) return;
+        nextTick(() => {
+            syncFromDom();
+        });
+    }
+
+    // Autofill aplicado antes del montaje o restaurado por bfcache.
+    onMounted(() => {
+        nextTick(() => {
+            syncFromDom();
+        });
+    });
 
     // ----------------------------
     // API expuesta
@@ -582,11 +745,15 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
     }
 
     function handleFocus(e: FocusEvent): void {
+        syncFromDom();
         if (props.formatMode !== 'bank') return handleFocusNatural(e);
         return handleFocusBank(e);
     }
 
     function handleBlur(e: FocusEvent): void {
+        // Sincronizar antes del commit del blur para no pisar un valor
+        // autocompletado con el formateo del estado anterior.
+        syncFromDom();
         if (props.formatMode !== 'bank') return handleBlurNatural(e);
         return handleBlurBank(e);
     }
@@ -599,6 +766,9 @@ export function useKunNumberField(props: KunNumberFieldPropsLike, emits: KunNumb
         handleFocus,
         handleBlur,
         handleInput,
+        handleChange,
+        handleAnimationStart,
+        syncFromDom,
         onIncrement,
         onDecrement,
         onClear,
